@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TP5 — Riverpod State Management dans Flutter</title>
+<style>
+  :root {
+    --indigo: #3f51b5;
+    --indigo-light: #e8eaf6;
+    --teal: #009688;
+    --orange: #ff5722;
+    --grey: #607d8b;
+    --bg: #fafafa;
+    --code-bg: #1e1e2e;
+    --code-fg: #cdd6f4;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: #212121; line-height: 1.7; }
+
+  /* ── Header ── */
+  header {
+    background: linear-gradient(135deg, var(--indigo) 0%, #303f9f 100%);
+    color: white; padding: 40px 48px; position: relative; overflow: hidden;
+  }
+  header::after {
+    content: ''; position: absolute; right: -60px; top: -60px;
+    width: 260px; height: 260px; border-radius: 50%;
+    background: rgba(255,255,255,0.07);
+  }
+  header .badge { display: inline-block; background: rgba(255,255,255,0.2); border-radius: 20px; padding: 4px 14px; font-size: 13px; margin-bottom: 12px; }
+  header h1 { font-size: 2rem; font-weight: 700; }
+  header .meta { margin-top: 10px; opacity: 0.85; font-size: 14px; }
+  header .points { display: inline-block; background: #ffeb3b; color: #333; border-radius: 20px; padding: 2px 12px; font-weight: 700; font-size: 13px; margin-left: 8px; }
+
+  /* ── Layout ── */
+  .container { max-width: 1000px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── Cards ── */
+  .card { background: white; border-radius: var(--radius); box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 28px; overflow: hidden; }
+  .card-header { padding: 16px 24px; display: flex; align-items: center; gap: 12px; }
+  .card-header.indigo { background: var(--indigo); color: white; }
+  .card-header.teal { background: var(--teal); color: white; }
+  .card-header.orange { background: var(--orange); color: white; }
+  .card-header.grey { background: var(--grey); color: white; }
+  .card-header h2 { font-size: 1.15rem; font-weight: 600; }
+  .card-header .icon { font-size: 1.4rem; }
+  .card-body { padding: 24px; }
+
+  /* ── Architecture diagram ── */
+  .arch { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin: 16px 0; }
+  .arch-layer { border-radius: 6px; padding: 12px; text-align: center; }
+  .arch-layer.ui { background: #e3f2fd; border: 2px solid #1565c0; }
+  .arch-layer.app { background: #e8f5e9; border: 2px solid #2e7d32; }
+  .arch-layer.data { background: #fff3e0; border: 2px solid #e65100; }
+  .arch-layer.domain { background: #fce4ec; border: 2px solid #880e4f; }
+  .arch-layer h4 { font-size: 12px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
+  .arch-layer ul { list-style: none; font-size: 12px; line-height: 1.8; }
+
+  /* ── Provider diagram ── */
+  .providers-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; margin: 12px 0; }
+  .provider-chip { background: var(--indigo-light); border-left: 4px solid var(--indigo); border-radius: 4px; padding: 10px 14px; font-size: 13px; }
+  .provider-chip .name { font-weight: 700; color: var(--indigo); }
+  .provider-chip .type { font-size: 11px; color: var(--grey); background: white; border-radius: 10px; padding: 1px 8px; display: inline-block; margin-left: 6px; }
+  .provider-chip .desc { margin-top: 4px; color: #444; font-size: 12px; }
+
+  /* ── Code blocks ── */
+  pre { background: var(--code-bg); color: var(--code-fg); padding: 18px 20px; border-radius: var(--radius); overflow-x: auto; font-size: 13px; font-family: 'Cascadia Code', 'Fira Code', monospace; line-height: 1.6; margin: 12px 0; }
+  .kw { color: #cba6f7; } /* keyword */
+  .cl { color: #89dceb; } /* class */
+  .fn { color: #89b4fa; } /* function */
+  .st { color: #a6e3a1; } /* string */
+  .cm { color: #6c7086; font-style: italic; } /* comment */
+  .nm { color: #fab387; } /* number/var */
+  .an { color: #f38ba8; } /* annotation */
+
+  /* ── Tables ── */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { background: var(--indigo); color: white; padding: 10px 14px; text-align: left; font-weight: 600; }
+  td { padding: 9px 14px; border-bottom: 1px solid #eee; }
+  tr:hover td { background: var(--indigo-light); }
+
+  /* ── Step list ── */
+  .steps { counter-reset: step; list-style: none; }
+  .steps li { counter-increment: step; display: flex; gap: 14px; margin-bottom: 16px; }
+  .steps li::before { content: counter(step); min-width: 28px; height: 28px; background: var(--indigo); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; margin-top: 2px; }
+  .steps li .content { flex: 1; }
+  .steps li .content strong { display: block; font-size: 15px; margin-bottom: 4px; }
+
+  /* ── Concept box ── */
+  .concept { background: #e8eaf6; border-left: 4px solid var(--indigo); border-radius: 4px; padding: 12px 16px; margin: 10px 0; font-size: 14px; }
+  .concept strong { color: var(--indigo); }
+
+  /* ── File tree ── */
+  .tree { background: #f5f5f5; border-radius: var(--radius); padding: 16px 20px; font-family: monospace; font-size: 13px; line-height: 2; }
+  .tree .folder { color: var(--indigo); font-weight: 700; }
+  .tree .file { color: #444; }
+  .tree .comment { color: var(--grey); font-style: italic; }
+
+  /* ── Footer ── */
+  footer { text-align: center; padding: 32px; color: var(--grey); font-size: 13px; border-top: 1px solid #eee; margin-top: 16px; }
+
+  /* ── Utilities ── */
+  .tag { display: inline-block; border-radius: 12px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .tag.green { background: #e8f5e9; color: #2e7d32; }
+  .tag.blue { background: #e3f2fd; color: #1565c0; }
+  .tag.orange { background: #fff3e0; color: #e65100; }
+  p { margin-bottom: 10px; }
+  h3 { color: var(--indigo); margin: 18px 0 10px; font-size: 1rem; }
+  ul.dash { list-style: none; padding-left: 0; }
+  ul.dash li::before { content: '→ '; color: var(--indigo); font-weight: 700; }
+  ul.dash li { margin-bottom: 6px; font-size: 14px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media(max-width:600px) { .arch { grid-template-columns: 1fr 1fr; } .providers-grid { grid-template-columns: 1fr; } .row2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════ HEADER ══════════════════ -->
+<header>
+  <div class="badge">Développement Mobile — DWM 2026</div>
+  <h1>Activité Pratique N°5</h1>
+  <h1 style="opacity:.85; font-size:1.4rem; margin-top:4px">Riverpod State Management dans Flutter</h1>
+  <div class="meta">
+    Mohamed YOUSSFI &nbsp;·&nbsp; <span class="points">100 points</span>
+  </div>
+</header>
+
+<div class="container">
+
+<!-- ══════════════════ OBJECTIFS ══════════════════ -->
+<div class="card">
+  <div class="card-header grey"><span class="icon">🎯</span><h2>Objectifs du TP</h2></div>
+  <div class="card-body">
+    <p>Ce TP se compose de deux parties progressives permettant de maîtriser <strong>Riverpod</strong> comme solution de state management réactif dans Flutter.</p>
+    <ul class="dash">
+      <li><strong>Partie 1 :</strong> Reprendre l'exemple du compteur démontré en cours (NotifierProvider, invalidate/refresh, provider qui consomme un autre provider)</li>
+      <li><strong>Partie 2 :</strong> Implémenter l'application e-commerce en architecture multi-couches (domain / data / application / UI) avec gestion d'un catalogue produit et d'un panier</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ══════════════════ PARTIE 1 ══════════════════ -->
+<div class="card">
+  <div class="card-header indigo"><span class="icon">1️⃣</span><h2>Partie 1 — Counter App avec Riverpod</h2></div>
+  <div class="card-body">
+
+    <h3>Concepts clés utilisés</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+      <span class="tag blue">ProviderScope</span>
+      <span class="tag blue">NotifierProvider</span>
+      <span class="tag blue">ConsumerWidget</span>
+      <span class="tag orange">ref.watch</span>
+      <span class="tag orange">ref.read</span>
+      <span class="tag green">ref.invalidate</span>
+      <span class="tag green">Provider-to-Provider</span>
+    </div>
+
+    <h3>Structure des fichiers</h3>
+    <div class="tree">
+      <div><span class="folder">partie1_riverpod_counter/</span></div>
+      <div>&nbsp;&nbsp;├── <span class="folder">lib/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="folder">application/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">providers.dart</span> <span class="comment">← CounterNotifier + counterProvider + stepProvider</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="folder">ui/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">counter_page.dart</span> <span class="comment">← ConsumerWidget</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">main.dart</span> <span class="comment">← ProviderScope → MyApp → CounterPage</span></div>
+      <div>&nbsp;&nbsp;└── <span class="file">pubspec.yaml</span></div>
+    </div>
+
+    <h3>1.1 — CounterNotifier &amp; providers</h3>
+    <pre><span class="cm">// lib/application/providers.dart</span>
+<span class="kw">import</span> <span class="st">'package:flutter_riverpod/flutter_riverpod.dart'</span>;
+
+<span class="cm">// Provider simple : le "pas" d'incrémentation</span>
+<span class="kw">final</span> <span class="nm">stepProvider</span> = <span class="cl">Provider</span>&lt;<span class="kw">int</span>&gt;((<span class="nm">ref</span>) =&gt; <span class="nm">2</span>);
+
+<span class="cm">// NotifierProvider : gère un state de type int</span>
+<span class="kw">class</span> <span class="cl">CounterNotifier</span> <span class="kw">extends</span> <span class="cl">Notifier</span>&lt;<span class="kw">int</span>&gt; {
+  <span class="an">@override</span>
+  <span class="kw">int</span> <span class="fn">build</span>() =&gt; <span class="nm">10</span>; <span class="cm">// state initial</span>
+
+  <span class="kw">void</span> <span class="fn">increment</span>() {
+    <span class="kw">final</span> <span class="nm">step</span> = <span class="nm">ref</span>.<span class="fn">read</span>(<span class="nm">stepProvider</span>);
+    state = state + step;
+  }
+
+  <span class="kw">void</span> <span class="fn">decrement</span>() {
+    <span class="kw">final</span> <span class="nm">step</span> = <span class="nm">ref</span>.<span class="fn">read</span>(<span class="nm">stepProvider</span>);
+    state = state - step;
+  }
+}
+
+<span class="kw">final</span> <span class="nm">counterProvider</span> = <span class="cl">NotifierProvider</span>&lt;<span class="cl">CounterNotifier</span>, <span class="kw">int</span>&gt;(
+  <span class="cl">CounterNotifier</span>.<span class="kw">new</span>,
+);</pre>
+
+    <h3>1.2 — CounterPage (ConsumerWidget)</h3>
+    <pre><span class="kw">class</span> <span class="cl">CounterPage</span> <span class="kw">extends</span> <span class="cl">ConsumerWidget</span> {
+  <span class="an">@override</span>
+  <span class="cl">Widget</span> <span class="fn">build</span>(<span class="cl">BuildContext</span> context, <span class="cl">WidgetRef</span> <span class="nm">ref</span>) {
+    <span class="cm">// watch → rebuilde le widget quand state change</span>
+    <span class="kw">final</span> <span class="nm">counterState</span> = <span class="nm">ref</span>.<span class="fn">watch</span>(<span class="nm">counterProvider</span>);
+
+    <span class="kw">return</span> <span class="cl">Scaffold</span>(
+      body: <span class="cl">Center</span>(child: <span class="cl">Text</span>(<span class="st">'$counterState'</span>)),
+      floatingActionButton: <span class="cl">Row</span>(children: [
+        <span class="cl">FloatingActionButton</span>.small(
+          onPressed: () =&gt; <span class="nm">ref</span>.<span class="fn">read</span>(<span class="nm">counterProvider</span>.notifier).<span class="fn">decrement</span>(),
+          child: <span class="kw">const</span> <span class="cl">Icon</span>(<span class="cl">Icons</span>.remove),
+        ),
+        <span class="cl">FloatingActionButton</span>.small(
+          onPressed: () =&gt; <span class="nm">ref</span>.<span class="fn">read</span>(<span class="nm">counterProvider</span>.notifier).<span class="fn">increment</span>(),
+          child: <span class="kw">const</span> <span class="cl">Icon</span>(<span class="cl">Icons</span>.add),
+        ),
+        <span class="cm">// Refresh = réinitialise au state initial (build() reexécuté)</span>
+        <span class="cl">FloatingActionButton</span>.small(
+          onPressed: () =&gt; <span class="nm">ref</span>.<span class="fn">invalidate</span>(<span class="nm">counterProvider</span>),
+          child: <span class="kw">const</span> <span class="cl">Icon</span>(<span class="cl">Icons</span>.refresh),
+        ),
+      ]),
+    );
+  }
+}</pre>
+
+    <div class="concept">
+      <strong>invalidate vs refresh :</strong> <code>ref.invalidate(provider)</code> est de type <em>void</em> — il force la réinitialisation sans retourner la valeur. <code>ref.refresh(provider)</code> retourne la nouvelle valeur et peut être utilisé dans une expression.
+    </div>
+
+    <h3>1.3 — Provider qui consomme un autre provider</h3>
+    <div class="concept">
+      <strong>Principe :</strong> <code>CounterNotifier</code> accède à <code>stepProvider</code> via <code>ref.read(stepProvider)</code> dans ses méthodes. Ainsi, si la valeur du pas change, le compteur s'incrémente/décrémente avec le nouveau pas sans modifier le notifier.
+    </div>
+
+    <h3>1.4 — Installation &amp; démarrage</h3>
+    <ol class="steps">
+      <li><div class="content"><strong>Installer la dépendance</strong><pre>flutter pub add flutter_riverpod</pre></div></li>
+      <li><div class="content"><strong>Envelopper l'app avec ProviderScope</strong><pre>runApp(<span class="kw">const</span> <span class="cl">ProviderScope</span>(child: <span class="cl">MyApp</span>()));</pre></div></li>
+      <li><div class="content"><strong>Lancer l'application</strong><pre>flutter run</pre></div></li>
+    </ol>
+  </div>
+</div>
+
+<!-- ══════════════════ PARTIE 2 ══════════════════ -->
+<div class="card">
+  <div class="card-header teal"><span class="icon">2️⃣</span><h2>Partie 2 — Ecom App Use Case</h2></div>
+  <div class="card-body">
+
+    <h3>Architecture multi-couches</h3>
+    <div class="arch">
+      <div class="arch-layer ui">
+        <h4>🖥 UI Layer</h4>
+        <ul>
+          <li>ProductPage</li>
+          <li>CartPage</li>
+          <li>_ProductItem</li>
+          <li>_CartItem</li>
+        </ul>
+      </div>
+      <div class="arch-layer app">
+        <h4>⚙ Application Layer</h4>
+        <ul>
+          <li>CartNotifier</li>
+          <li>searchKeywordProvider</li>
+          <li>searchProductProvider</li>
+          <li>cartProvider</li>
+          <li>totalAmountProvider</li>
+          <li>cartCountProvider</li>
+        </ul>
+      </div>
+      <div class="arch-layer data">
+        <h4>🗄 Data Layer</h4>
+        <ul>
+          <li>ProductRepository</li>
+          <li>getAllProducts()</li>
+          <li>searchProducts(kw)</li>
+          <li>productRepositoryProvider</li>
+        </ul>
+      </div>
+      <div class="arch-layer domain">
+        <h4>📦 Domain Layer</h4>
+        <ul>
+          <li>Product (model)</li>
+          <li>id, name, price</li>
+          <li>quantity, photo</li>
+          <li>selected, copyWith()</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Structure des fichiers</h3>
+    <div class="tree">
+      <div><span class="folder">partie2_ecom_app/</span></div>
+      <div>&nbsp;&nbsp;├── <span class="folder">lib/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="folder">domain/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">product.model.dart</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="folder">data/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">product.repository.dart</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="folder">application/providers/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">product.providers.dart</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="folder">ui/pages/</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="file">product.page.dart</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">cart.page.dart</span></div>
+      <div>&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="file">main.dart</span></div>
+      <div>&nbsp;&nbsp;└── <span class="file">pubspec.yaml</span></div>
+    </div>
+
+    <h3>Tous les providers et leur rôle</h3>
+    <div class="providers-grid">
+      <div class="provider-chip">
+        <div><span class="name">productRepositoryProvider</span> <span class="type">Provider</span></div>
+        <div class="desc">Expose le repository en lecture. Accès depuis toutes les couches via ref.</div>
+      </div>
+      <div class="provider-chip">
+        <div><span class="name">searchKeywordProvider</span> <span class="type">StateProvider</span></div>
+        <div class="desc">Stocke le mot-clé saisi. Lecture ET écriture depuis la UI.</div>
+      </div>
+      <div class="provider-chip">
+        <div><span class="name">searchProductProvider</span> <span class="type">Provider</span></div>
+        <div class="desc">Écoute searchKeywordProvider → appelle repo.searchProducts(). Réactif.</div>
+      </div>
+      <div class="provider-chip">
+        <div><span class="name">allProductsProvider</span> <span class="type">Provider</span></div>
+        <div class="desc">Retourne tous les produits sans filtre.</div>
+      </div>
+      <div class="provider-chip">
+        <div><span class="name">cartProvider</span> <span class="type">NotifierProvider</span></div>
+        <div class="desc">State = Set&lt;Product&gt;. Méthodes : addProduct, removeProduct, toggleSelect, updateQuantity, clearCart.</div>
+      </div>
+      <div class="provider-chip">
+        <div><span class="name">totalAmountProvider</span> <span class="type">Provider (calculé)</span></div>
+        <div class="desc">Watch cartProvider → calcule la somme prix × quantité. Se met à jour automatiquement.</div>
+      </div>
+      <div class="provider-chip">
+        <div><span class="name">cartCountProvider</span> <span class="type">Provider (calculé)</span></div>
+        <div class="desc">Nombre d'articles dans le panier. Affiché dans le badge de l'icône.</div>
+      </div>
+      <div class="provider-chip">
+        <div><span class="name">isInCartProvider</span> <span class="type">Provider.family</span></div>
+        <div class="desc">Prend un Product en paramètre → retourne true/false. Pilote le bouton Ajouter/Retirer.</div>
+      </div>
+    </div>
+
+    <h3>2.1 — Modèle Product (objet immutable)</h3>
+    <pre><span class="kw">class</span> <span class="cl">Product</span> {
+  <span class="kw">final</span> <span class="kw">int</span> id;
+  <span class="kw">final</span> <span class="cl">String</span> name;
+  <span class="kw">final</span> <span class="kw">double</span> price;
+  <span class="kw">final</span> <span class="kw">int</span> quantity;
+  <span class="kw">final</span> <span class="cl">String</span> photo;
+  <span class="kw">final</span> <span class="kw">bool</span> selected;
+
+  <span class="kw">const</span> <span class="cl">Product</span>({<span class="kw">required this</span>.id, <span class="kw">required this</span>.name, ...});
+
+  <span class="cm">// Copie l'objet en modifiant seulement les champs précisés</span>
+  <span class="cl">Product</span> <span class="fn">copyWith</span>({<span class="kw">int</span>? id, <span class="cl">String</span>? name, <span class="kw">bool</span>? selected, ...}) {
+    <span class="kw">return</span> <span class="cl">Product</span>(
+      id: id ?? <span class="kw">this</span>.id,
+      name: name ?? <span class="kw">this</span>.name,
+      selected: selected ?? <span class="kw">this</span>.selected,
+    );
+  }
+}</pre>
+
+    <h3>2.2 — CartNotifier</h3>
+    <pre><span class="kw">class</span> <span class="cl">CartNotifier</span> <span class="kw">extends</span> <span class="cl">Notifier</span>&lt;<span class="cl">Set</span>&lt;<span class="cl">Product</span>&gt;&gt; {
+  <span class="an">@override</span>
+  <span class="cl">Set</span>&lt;<span class="cl">Product</span>&gt; <span class="fn">build</span>() =&gt; {}; <span class="cm">// panier vide au démarrage</span>
+
+  <span class="kw">void</span> <span class="fn">addProduct</span>(<span class="cl">Product</span> product) {
+    state = {...state, product}; <span class="cm">// spread + nouvel élément</span>
+  }
+
+  <span class="kw">void</span> <span class="fn">removeProduct</span>(<span class="cl">Product</span> product) {
+    state = state.<span class="fn">where</span>((p) =&gt; p != product).<span class="fn">toSet</span>();
+  }
+
+  <span class="kw">void</span> <span class="fn">toggleSelect</span>(<span class="cl">Product</span> product) {
+    state = state.<span class="fn">map</span>((p) =&gt; p == product
+        ? p.<span class="fn">copyWith</span>(selected: !p.selected) : p).<span class="fn">toSet</span>();
+  }
+
+  <span class="kw">void</span> <span class="fn">updateQuantity</span>(<span class="cl">Product</span> product, <span class="kw">int</span> delta) {
+    state = state.<span class="fn">map</span>((p) {
+      <span class="kw">if</span> (p == product) {
+        <span class="kw">final</span> newQty = (p.quantity + delta).<span class="fn">clamp</span>(<span class="nm">1</span>, <span class="nm">99</span>);
+        <span class="kw">return</span> p.<span class="fn">copyWith</span>(quantity: newQty);
+      }
+      <span class="kw">return</span> p;
+    }).<span class="fn">toSet</span>();
+  }
+}
+
+<span class="kw">final</span> <span class="nm">cartProvider</span> = <span class="cl">NotifierProvider</span>&lt;<span class="cl">CartNotifier</span>, <span class="cl">Set</span>&lt;<span class="cl">Product</span>&gt;&gt;(
+  <span class="cl">CartNotifier</span>.<span class="kw">new</span>,
+);</pre>
+
+    <h3>2.3 — Recherche réactive (StateProvider)</h3>
+    <pre><span class="cm">// Stocke le mot-clé (lecture + écriture)</span>
+<span class="kw">final</span> <span class="nm">searchKeywordProvider</span> = <span class="cl">StateProvider</span>&lt;<span class="cl">String</span>&gt;((<span class="nm">ref</span>) =&gt; <span class="st">''</span>);
+
+<span class="cm">// Se recalcule automatiquement dès que le keyword change</span>
+<span class="kw">final</span> <span class="nm">searchProductProvider</span> = <span class="cl">Provider</span>&lt;<span class="cl">List</span>&lt;<span class="cl">Product</span>&gt;&gt;((<span class="nm">ref</span>) {
+  <span class="kw">final</span> keyword = <span class="nm">ref</span>.<span class="fn">watch</span>(<span class="nm">searchKeywordProvider</span>);
+  <span class="kw">return</span> <span class="nm">ref</span>.<span class="fn">read</span>(<span class="nm">productRepositoryProvider</span>).<span class="fn">searchProducts</span>(keyword);
+});
+
+<span class="cm">// Dans la UI : mise à jour du keyword depuis le TextField</span>
+<span class="nm">ref</span>.<span class="fn">read</span>(<span class="nm">searchKeywordProvider</span>.notifier).state = value;</pre>
+
+    <h3>2.4 — Fonctionnalités implémentées</h3>
+    <table>
+      <thead><tr><th>Fonctionnalité</th><th>Provider utilisé</th><th>Interaction</th></tr></thead>
+      <tbody>
+        <tr><td>Afficher catalogue</td><td>searchProductProvider</td><td>ref.watch → ListView.separated</td></tr>
+        <tr><td>Recherche temps réel</td><td>searchKeywordProvider (StateProvider)</td><td>TextField onChanged → ref.read(.notifier).state</td></tr>
+        <tr><td>Ajouter au panier</td><td>cartProvider.notifier.addProduct()</td><td>Bouton "Ajouter" sur chaque item</td></tr>
+        <tr><td>Retirer du panier</td><td>cartProvider.notifier.removeProduct()</td><td>Bouton "Retirer" ou icône poubelle</td></tr>
+        <tr><td>Badge panier</td><td>cartCountProvider</td><td>Stack + Positioned sur l'icône AppBar</td></tr>
+        <tr><td>Modifier quantité</td><td>cartProvider.notifier.updateQuantity()</td><td>Boutons + / − dans CartPage</td></tr>
+        <tr><td>Sélection multiple</td><td>cartProvider.notifier.toggleSelect()</td><td>Long press sur un article</td></tr>
+        <tr><td>Suppr. sélection</td><td>cartProvider.notifier.removeSelected()</td><td>Icône delete_sweep dans AppBar</td></tr>
+        <tr><td>Total panier</td><td>totalAmountProvider</td><td>ref.watch → recalculé automatiquement</td></tr>
+        <tr><td>Vider le panier</td><td>cartProvider.notifier.clearCart()</td><td>Bouton "Commander" + icône</td></tr>
+      </tbody>
+    </table>
+
+    <h3>2.5 — Installation &amp; démarrage</h3>
+    <ol class="steps">
+      <li><div class="content"><strong>Installer les dépendances</strong><pre>flutter pub add flutter_riverpod</pre></div></li>
+      <li><div class="content"><strong>Lancer l'application</strong><pre>flutter run</pre></div></li>
+    </ol>
+  </div>
+</div>
+
+<!-- ══════════════════ CONCEPTS ══════════════════ -->
+<div class="card">
+  <div class="card-header orange"><span class="icon">📚</span><h2>Concepts Riverpod — Synthèse</h2></div>
+  <div class="card-body">
+    <table>
+      <thead><tr><th>Concept</th><th>Rôle</th><th>Exemple</th></tr></thead>
+      <tbody>
+        <tr><td><strong>ProviderScope</strong></td><td>Conteneur racine de tous les providers</td><td><code>runApp(ProviderScope(child: MyApp()))</code></td></tr>
+        <tr><td><strong>Provider&lt;T&gt;</strong></td><td>Valeur en lecture seule, peut être calculée</td><td><code>Provider((ref) =&gt; ProductRepository())</code></td></tr>
+        <tr><td><strong>StateProvider&lt;T&gt;</strong></td><td>Valeur simple modifiable de l'extérieur</td><td><code>StateProvider&lt;String&gt;((ref) =&gt; '')</code></td></tr>
+        <tr><td><strong>NotifierProvider</strong></td><td>State + méthodes de modification</td><td><code>NotifierProvider&lt;CartNotifier, Set&gt;(...)</code></td></tr>
+        <tr><td><strong>Provider.family</strong></td><td>Provider paramétré (reçoit un argument)</td><td><code>Provider.family&lt;bool, Product&gt;(...)</code></td></tr>
+        <tr><td><strong>ref.watch</strong></td><td>S'abonne et rebuilde quand le state change</td><td><code>final cart = ref.watch(cartProvider)</code></td></tr>
+        <tr><td><strong>ref.read</strong></td><td>Lecture ponctuelle, pas de rebuild</td><td><code>ref.read(cartProvider.notifier).add(p)</code></td></tr>
+        <tr><td><strong>ref.invalidate</strong></td><td>Force la réinitialisation (build() reexécuté)</td><td><code>ref.invalidate(counterProvider)</code></td></tr>
+        <tr><td><strong>ConsumerWidget</strong></td><td>Stateless widget avec accès à ref</td><td><code>class MyPage extends ConsumerWidget</code></td></tr>
+        <tr><td><strong>Reactive State</strong></td><td>Tous les widgets abonnés se mettent à jour automatiquement</td><td>Badge + total + liste synchronisés</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════════ CONCLUSION ══════════════════ -->
+<div class="card">
+  <div class="card-header grey"><span class="icon">✅</span><h2>Conclusion</h2></div>
+  <div class="card-body">
+    <p>Ce TP démontre comment Riverpod permet de créer des applications Flutter <strong>réactives et bien architecturées</strong> :</p>
+    <ul class="dash">
+      <li>La <strong>séparation des couches</strong> (domain / data / application / UI) facilite la maintenance et les tests</li>
+      <li>Les <strong>providers réactifs</strong> éliminent le besoin de passage manuel de données entre widgets</li>
+      <li>Les <strong>objets immutables</strong> avec <code>copyWith()</code> garantissent des mises à jour d'état prévisibles</li>
+      <li>Le <strong>reactive state management</strong> : dès qu'un provider change, tous les widgets abonnés se reconstruisent automatiquement — panier, badge, total, liste sont toujours synchronisés</li>
+    </ul>
+  </div>
+</div>
+
+</div>
+<footer>TP5 — Riverpod State Management dans Flutter &nbsp;·&nbsp; DWM 2026 &nbsp;·&nbsp; Généré automatiquement</footer>
+</body>
+</html>
